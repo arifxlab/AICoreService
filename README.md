@@ -9,7 +9,7 @@
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TD
     C["Client"] --> API["POST /api/v1/chat"] --> S["AIService"]
     S --> In["Input guardrail"]
     In -->|"calc: or date/time prompt"| T["Tool registry"]
