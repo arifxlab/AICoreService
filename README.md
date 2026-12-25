@@ -1,341 +1,84 @@
 # AI Core Service
 
-A production-ready AI backend service built with **FastAPI** that provides a unified interface for Large Language Models (LLMs) through a gateway architecture. The service supports tool execution, structured outputs, input/output guardrails, metrics, and provider abstraction, making it suitable for building scalable AI-powered applications.
+[![Python CI](https://github.com/arifxlab/AICoreService/actions/workflows/ci.yml/badge.svg)](https://github.com/arifxlab/AICoreService/actions/workflows/ci.yml)
 
----
+**A FastAPI gateway that puts one interface in front of LLM calls, tools and output checks.**
 
-## Features
-
-- AI Gateway architecture
-- OpenRouter provider integration
-- Provider abstraction layer
-- Tool calling framework
-- Calculator tool
-- Date & Time tool
-- Structured JSON outputs
-- Input validation guardrails
-- Output validation guardrails
-- Request logging with Structlog
-- Metrics collection
-- Health monitoring endpoint
-- Exception handling
-- FastAPI automatic API documentation
-- Modular architecture
-- Fully asynchronous implementation
-
----
-
-## Tech Stack
-
-- Python 3.11
-- FastAPI
-- Pydantic v2
-- HTTPX
-- OpenRouter
-- Structlog
-- Uvicorn
-
-Development Tools
-
-- Ruff
-- Black
-- MyPy
-- Pytest
-
----
-
-## Project Structure
-
-```
-app/
-├── ai/
-│   ├── gateway/
-│   ├── providers/
-│   ├── guardrails/
-│   ├── schemas/
-│   ├── services/
-│   └── tools/
-├── api/
-│   └── v1/
-├── core/
-└── main.py
-```
-
----
-
-## Installation
-
-Clone the repository
-
-```bash
-git clone https://github.com/yourusername/ai-core-service.git
-cd ai-core-service
-```
-
-Create a virtual environment
-
-```bash
-uv venv
-```
-
-Activate the environment
-
-Windows
-
-```powershell
-.venv\Scripts\activate
-```
-
-Linux / macOS
-
-```bash
-source .venv/bin/activate
-```
-
-Install dependencies
-
-```bash
-uv sync
-```
-
----
-
-## Environment Variables
-
-Create a `.env` file.
-
-Example:
-
-```env
-APP_NAME=AI Core Service
-APP_VERSION=1.0.0
-DEBUG=True
-ENVIRONMENT=development
-
-OPENROUTER_API_KEY=your_api_key_here
-OPENROUTER_MODEL=google/gemma-3-27b-it
-OPENROUTER_TEMPERATURE=0
-OPENROUTER_MAX_TOKENS=300
-```
-
----
-
-## Running the Application
-
-```bash
-uv run uvicorn app.main:app --reload
-```
-
-The application will be available at
-
-```
-http://127.0.0.1:8000
-```
-
-Swagger Documentation
-
-```
-http://127.0.0.1:8000/docs
-```
-
-OpenAPI Specification
-
-```
-http://127.0.0.1:8000/openapi.json
-```
-
----
-
-## API Endpoints
-
-### Root
-
-```
-GET /
-```
-
-Returns service information.
-
----
-
-### Health
-
-```
-GET /health
-```
-
-Returns application health status.
-
----
-
-### Metrics
-
-```
-GET /metrics
-```
-
-Returns runtime metrics including:
-
-- Total requests
-- Successful requests
-- Failed requests
-- Tool calls
-- Provider calls
-- Average provider latency
-
----
-
-### Chat
-
-```
-POST /api/v1/chat
-```
-
-Example request
-
-```json
-{
-  "system_prompt": "",
-  "user_prompt": "Explain FastAPI",
-  "model": "google/gemma-3-27b-it",
-  "temperature": 0,
-  "max_tokens": 300
-}
-```
-
----
-
-## Built-in Tools
-
-### Calculator
-
-```
-calc: 25 * 14
-```
-
-Example response
-
-```
-350
-```
-
----
-
-### Date & Time
-
-```
-What is the current time?
-```
-
-Returns the current system date and time.
-
----
-
-## Structured Output
-
-The service supports structured JSON generation.
-
-Example
-
-```
-summarize: FastAPI is a modern Python framework...
-```
-
-Response
-
-```json
-{
-  "summary": "...",
-  "keywords": [
-    "...",
-    "..."
-  ]
-}
-```
-
----
+**Stack:** Python 3.11 · FastAPI · Pydantic 2 · HTTPX · OpenRouter · structlog · uv · Docker
 
 ## Architecture
 
-```
-Client
-   │
-   ▼
-FastAPI API
-   │
-   ▼
-AI Service
-   │
-   ├──────────────► Guardrails
-   │
-   ├──────────────► Tool Registry
-   │                     │
-   │                     ├── Calculator
-   │                     └── DateTime
-   │
-   ▼
-Gateway
-   │
-   ▼
-OpenRouter Provider
-   │
-   ▼
-Large Language Model
+```mermaid
+flowchart TD
+    C["Client"] --> API["POST /api/v1/chat"] --> S["AIService"]
+    S --> In["Input guardrail"]
+    In -->|"calc: or date/time prompt"| T["Tool registry"]
+    In -->|"other prompts"| G["AI gateway<br/>latency + logging"]
+    G --> P["Provider interface"] --> O["OpenRouter"]
+    O --> Out["Output guardrail or<br/>JSON schema validation"]
 ```
 
----
+- **Provider interface:** the service depends on an abstraction. OpenRouter is the only implementation today.
+- **Guardrails:** checks for empty or overlong prompts and responses.
+- **Structured output:** prompts starting with `summarize:` must return JSON matching a Pydantic schema.
+- **Tools:** a calculator (`calc:` prefix) and a date/time tool, chosen by matching the prompt text. The model does not choose tools itself.
+- **Metrics:** in-memory request, tool and latency counters.
 
-## Development
+## API
 
-Format code
+| Method | Route | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/chat` | Send a prompt |
+| `GET` | `/health` | Health and version |
+| `GET` | `/metrics/` | Runtime counters |
 
 ```bash
-black .
+curl -X POST http://127.0.0.1:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"user_prompt": "Explain FastAPI", "model": "google/gemma-3-27b-it:free"}'
 ```
 
-Lint
+`model`, `temperature` and `max_tokens` are accepted in the request, but the provider currently uses the values from configuration.
+
+## Run it locally
+
+You need Python 3.11, [uv](https://docs.astral.sh/uv/) and an [OpenRouter](https://openrouter.ai/) API key.
 
 ```bash
-ruff check .
+git clone https://github.com/arifxlab/AICoreService.git
+cd AICoreService
+
+cp .env.example .env               # then set OPENROUTER_API_KEY
+uv sync
+uv run uvicorn app.main:app --reload
 ```
 
-Type checking
+Or with Docker, once `.env` exists: `docker compose up --build`.
+
+| Variable | Notes |
+|---|---|
+| `OPENROUTER_API_KEY` | Required for model calls |
+| `AI_MODEL` | OpenRouter model ID |
+| `TEMPERATURE`, `MAX_TOKENS` | Generation settings |
+| `AI_PROVIDER` | Only `openrouter` is supported |
+
+## Tests
 
 ```bash
-mypy .
+uv run pytest
+uv run ruff check .
+uv run black --check .
+uv run mypy app
 ```
 
-Run tests
+CI runs all four on pushes and pull requests to `main`. The four tests cover the root, health, metrics and calculator endpoints. The OpenRouter integration has no automated tests.
 
-```bash
-pytest
-```
+## Limitations
 
----
-
-## Future Improvements
-
-- Streaming responses
-- Multi-provider routing
-- Conversation memory
-- Authentication
-- Rate limiting
-- Redis caching
-- Database persistence
-- Additional AI tools
-- OpenTelemetry tracing
-- Docker deployment
-
----
-
-## Author
-
-**Arif Khan**
-
-Backend AI Engineer
-
----
+- **For local use only.** The API has no authentication, and the calculator evaluates its input with Python's `eval`, which is not a safe sandbox. Do not expose this service to untrusted users.
+- Metrics are kept in memory and reset on restart.
+- There is no streaming, conversation history or rate limiting.
 
 ## License
 
-This project is released under the MIT License.
+[MIT](LICENSE)
